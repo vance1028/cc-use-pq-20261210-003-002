@@ -1,0 +1,19 @@
+PLATE 1
+domain 1 1
+grid 64 64
+material 0.1 20
+joint 0.5 0.1 0.025
+time 20000 100
+accuracy 0.05
+mode 1 1 1.5
+source_left 2000 9000 1 1 6
+source_right 11000 17000 2 1 4
+output 0
+output 5000
+output 10000
+output 15000
+output 20000
+sensor left_probe 0.25 0.5
+sensor joint_probe 0.5 0.5
+sensor right_probe 0.75 0.5
+END

@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <iosfwd>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -17,15 +18,23 @@ struct Mode {
     int y;
     double amplitude;
 };
+enum class SourceSide { Both, Left, Right };
 struct Window {
     Tick begin;
     Tick end;
     Mode source;
+    SourceSide side = SourceSide::Both;
 };
 struct Sensor {
     std::string name;
     double x;
     double y;
+};
+// 竖向双材料接续面：x 为界面横坐标，两侧各自固定扩散率，热容量归一一致。
+struct Joint {
+    double x = 0.;
+    double alpha_left = 0.1;
+    double alpha_right = 0.1;
 };
 struct Problem {
     double width = 1.0;
@@ -41,6 +50,8 @@ struct Problem {
     std::vector<Window> sources;
     std::vector<Tick> outputs;
     std::vector<Sensor> sensors;
+    std::optional<Joint> joint;
+    bool partitioned() const noexcept { return joint.has_value(); }
     void validate() const;
     std::vector<Tick> events() const;
 };

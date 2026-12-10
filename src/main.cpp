@@ -1,6 +1,7 @@
 #include "comfort/archive.hpp"
 #include "comfort/study.hpp"
 #include "comfort/series.hpp"
+#include "comfort/partition.hpp"
 #include <charconv>
 #include <iostream>
 #include <stdexcept>
@@ -42,6 +43,14 @@ int dispatch(const std::vector<std::string>& args) {
     const auto& cmd=args.front();
     if(cmd=="solve"&&(args.size()==2||args.size()==3)) {
         auto p=load_problem(args[1]);
+        if(p.partitioned()) {
+            if(args.size()==3)
+                throw std::invalid_argument("分区计划暂不支持结果档案，请去掉档案路径");
+            auto result=run_partition(p);
+            write_partition_report(std::cout,result);
+            memory();
+            return result.passed?0:3;
+        }
         auto result=run_problem(p);
         write_report(std::cout,result);
         if(args.size()==3)
@@ -53,19 +62,31 @@ int dispatch(const std::vector<std::string>& args) {
         auto p=load_problem(args[1]);
         std::vector<int> sizes;
         for(std::size_t i=2;i<args.size();++i)sizes.push_back(number(args[i]));
+        if(p.partitioned()) {
+            auto study=run_partition_study(p,sizes);
+            write_partition_study(std::cout,study);
+            memory();
+            return study.convergence_pass&&study.accuracy_pass?0:3;
+        }
         auto study=run_study(p,sizes);
         write_study(std::cout,study);
         memory();
         return study.convergence_pass&&study.accuracy_pass?0:3;
     }
     if(cmd=="series"&&args.size()==3) {
-        auto result=inspect_series(run_problem(load_problem(args[1])),run_problem(load_problem(args[2])));
+        auto p1=load_problem(args[1]);
+        auto p2=load_problem(args[2]);
+        if(p1.partitioned()||p2.partitioned())
+            throw std::invalid_argument("series 仅支持均匀板计划，分区计划请使用 solve/study");
+        auto result=inspect_series(run_problem(p1),run_problem(p2));
         write_series(std::cout,result);
         memory();
         return result.all_qualified?0:3;
     }
     if(cmd=="temporal"&&args.size()>=5) {
         auto p=load_problem(args[1]);
+        if(p.partitioned())
+            throw std::invalid_argument("temporal 仅支持均匀板计划，分区计划请使用 study");
         std::vector<Tick> steps;
         for(std::size_t i=2;i<args.size();++i)steps.push_back(number(args[i]));
         const auto rows=temporal_study(p,steps);
@@ -74,7 +95,11 @@ int dispatch(const std::vector<std::string>& args) {
         return 0;
     }
     if(cmd=="compare"&&args.size()==3) {
-        auto result=compare_runs(run_problem(load_problem(args[1])),run_problem(load_problem(args[2])));
+        auto p1=load_problem(args[1]);
+        auto p2=load_problem(args[2]);
+        if(p1.partitioned()||p2.partitioned())
+            throw std::invalid_argument("compare 仅支持均匀板计划");
+        auto result=compare_runs(run_problem(p1),run_problem(p2));
         write_comparison(std::cout,result);
         memory();
         return result.both_accurate?0:3;

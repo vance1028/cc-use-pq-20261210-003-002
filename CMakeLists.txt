@@ -14,17 +14,24 @@ add_library(comfort
   src/mesh/grid.cpp
   src/numerics/stencil.cpp
   src/numerics/integrator.cpp
+  src/numerics/partition.cpp
   src/review/audit.cpp
   src/io/archive.cpp
   src/review/study.cpp
-  src/review/series.cpp)
+  src/review/series.cpp
+  src/review/partition_review.cpp)
 target_include_directories(comfort PUBLIC include)
 add_executable(comfort_plate src/main.cpp)
 target_link_libraries(comfort_plate PRIVATE comfort)
 enable_testing()
-add_executable(test_comfort tests/main.cpp tests/config_tests.cpp tests/numeric_tests.cpp tests/io_tests.cpp)
+add_executable(test_comfort tests/main.cpp tests/config_tests.cpp tests/numeric_tests.cpp
+  tests/io_tests.cpp tests/partition_tests.cpp)
 target_link_libraries(test_comfort PRIVATE comfort)
 target_include_directories(test_comfort PRIVATE tests)
 add_test(NAME comfort_core COMMAND test_comfort)
 add_test(NAME comfort_demo COMMAND comfort_plate study ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/demo.plate 8 16 32)
 set_tests_properties(comfort_demo PROPERTIES PASS_REGULAR_EXPRESSION "convergence_pass=yes")
+add_test(NAME comfort_bimaterial COMMAND comfort_plate study
+  ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/bimaterial.plate 16 32 64)
+set_tests_properties(comfort_bimaterial PROPERTIES PASS_REGULAR_EXPRESSION
+  "convergence_pass=yes accuracy_pass=yes")

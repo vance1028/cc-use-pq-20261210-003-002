@@ -80,6 +80,11 @@ struct Reader {
         } else if (tag == "material") {
             once(tag);
             parse(line, value.diffusivity, value.ambient);
+        } else if (tag == "joint") {
+            once(tag);
+            Joint joint{};
+            parse(line, joint.x, joint.alpha_left, joint.alpha_right);
+            value.joint = joint;
         } else if (tag == "time") {
             once(tag);
             parse(line, value.duration, value.max_step);
@@ -94,6 +99,12 @@ struct Reader {
             Window window{};
             parse(line, window.begin, window.end, window.source.x, window.source.y,
                   window.source.amplitude);
+            value.sources.push_back(window);
+        } else if (tag == "source_left" || tag == "source_right") {
+            Window window{};
+            parse(line, window.begin, window.end, window.source.x, window.source.y,
+                  window.source.amplitude);
+            window.side = tag == "source_left" ? SourceSide::Left : SourceSide::Right;
             value.sources.push_back(window);
         } else if (tag == "output") {
             Tick output = 0;
@@ -124,6 +135,22 @@ void Problem::validate() const {
             "试验时长或最大步长无效");
     require(valid_number(accuracy, 1e-10, 100.0), "误差预算无效");
     require(initial.size() <= max_modes && sources.size() <= max_windows, "空间模态或热源窗口过多");
+    if (joint) {
+        require(valid_number(joint->x, 0.0, width) && joint->x > 0.0 && joint->x < width,
+                "接续面必须严格位于试验几何内部");
+        require(valid_number(joint->alpha_left, 1e-8, 10.0) &&
+                valid_number(joint->alpha_right, 1e-8, 10.0), "接续材料扩散率超出范围");
+        const double scaled = joint->x * nx / width;
+        const long nearest = std::lround(scaled);
+        require(std::isfinite(scaled) && nearest >= 1 && nearest <= nx - 1 &&
+                std::abs(scaled - static_cast<double>(nearest)) <= 1e-12,
+                "接续面必须与网格列重合");
+        require(nearest >= 2 && nx - nearest >= 2, "接续面每侧至少保留两个网格单元");
+        require(diffusivity == joint->alpha_left || diffusivity == joint->alpha_right,
+                "基准材料扩散率须与接续面一侧一致，界面信息冲突");
+    }
+    for (const Window& window : sources)
+        require(joint || window.side == SourceSide::Both, "单侧热源仅在分区计划中可用");
     require(!outputs.empty() && outputs.size() <= max_outputs, "计划需要输出时点");
     require(outputs.front() == 0 && outputs.back() == duration, "输出时点必须包含起点与终点");
     require(std::adjacent_find(outputs.begin(), outputs.end(),
@@ -174,7 +201,7 @@ Problem read_problem(std::istream& stream) {
         }
     }
     require(stream.eof() && !stream.bad(), "读取计划失败");
-    require(reader.started && reader.finished && reader.single.size() == 5, "计划字段不完整");
+    require(reader.started && reader.finished && reader.single.size() >= 5, "计划字段不完整");
     reader.value.validate();
     return reader.value;
 }
@@ -192,14 +219,20 @@ void write_problem(std::ostream& stream, const Problem& problem) {
     stream << "PLATE 1\n"
            << "domain " << problem.width << ' ' << problem.height << '\n'
            << "grid " << problem.nx << ' ' << problem.ny << '\n'
-           << "material " << problem.diffusivity << ' ' << problem.ambient << '\n'
-           << "time " << problem.duration << ' ' << problem.max_step << '\n'
+           << "material " << problem.diffusivity << ' ' << problem.ambient << '\n';
+    if (problem.joint)
+        stream << "joint " << problem.joint->x << ' ' << problem.joint->alpha_left << ' '
+               << problem.joint->alpha_right << '\n';
+    stream << "time " << problem.duration << ' ' << problem.max_step << '\n'
            << "accuracy " << problem.accuracy << '\n';
     for (const auto& mode : problem.initial)
         stream << "mode " << mode.x << ' ' << mode.y << ' ' << mode.amplitude << '\n';
-    for (const auto& window : problem.sources)
-        stream << "source " << window.begin << ' ' << window.end << ' ' << window.source.x
+    for (const auto& window : problem.sources) {
+        const char* tag = window.side == SourceSide::Left ? "source_left"
+                        : window.side == SourceSide::Right ? "source_right" : "source";
+        stream << tag << ' ' << window.begin << ' ' << window.end << ' ' << window.source.x
                << ' ' << window.source.y << ' ' << window.source.amplitude << '\n';
+    }
     for (Tick output : problem.outputs) stream << "output " << output << '\n';
     for (const auto& sensor : problem.sensors)
         stream << "sensor " << sensor.name << ' ' << sensor.x << ' ' << sensor.y << '\n';
